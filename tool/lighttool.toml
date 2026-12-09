@@ -1,0 +1,9 @@
+[tool]
+id = "io.github.sevgjan.c60"
+label = "C60"
+versionCode = 1
+versionName = "0.1.0"
+permissions = ["android.permission.READ_MEDIA_AUDIO", "android.permission.WAKE_LOCK"]
+capabilities = ["detached-audio", "tool-manager-provider"]
+serverPackage = "com.lightos"
+orientation = "portrait"
