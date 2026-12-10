@@ -37,8 +37,16 @@ data class Tape(
         else -> null
     }
 
-    /** The tape counter: real decks turn faster as the take-up reel fills; three digits is the look. */
-    fun counter(pos: Long = posMs): String = "%03d".format(((pos / 1000.0) * 0.38 + (pos / 1000.0).let { it * it } / 18000.0).toInt().coerceAtMost(999))
+    fun has(path: String) = a.any { it.path == path } || b.any { it.path == path }
+
+    /** Takes a song off the tape; the head stays where it was, within what is left. */
+    fun erase(path: String): Tape {
+        val t = copy(a = a.filterNot { it.path == path }, b = b.filterNot { it.path == path })
+        return t.copy(posMs = t.posMs.coerceAtMost(t.used(t.side)))
+    }
+
+    /** Records every song not yet on the tape, in order, while there is room. */
+    fun fill(songs: List<Song>): Tape = songs.filterNot { has(it.path) }.fold(this) { t, s -> t.record(s) ?: t }
 
     companion object {
         const val SIDE_MS = 30 * 60 * 1000L

@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Recording a tape: tap songs in the order you want them; side A fills first, then side B. */
+/** Recording a tape: tap songs in the order you want them (tap again to take one off); side A fills first, then side B. FILL records the rest in order. */
 class RecordScreen(sealed: SealedLightActivity, private val store: TapeStore) : SimpleLightScreen<Unit>(sealed) {
     private val scope = kotlinx.coroutines.MainScope()
     private var tape by mutableStateOf(Tape())
@@ -68,7 +68,18 @@ class RecordScreen(sealed: SealedLightActivity, private val store: TapeStore) : 
             if (!ok && shown <= 1) music?.launch()
         }
         fun add(s: Song) {
+            if (tape.has(s.path)) { tape = tape.erase(s.path); status = ""; scope.launch { store.save(tape) }; return }
             val next = tape.record(s) ?: run { status = "The tape is full"; return }
+            tape = next; status = ""
+            scope.launch { store.save(next) }
+        }
+        fun fill() {
+            val before = tape
+            var next = tape.fill(songs)
+            if (next == before) { status = if (songs.isEmpty()) status else "The tape is full"; return }
+            // A blank tape filled from one folder takes the folder's name, like an album.
+            val folders = (next.a + next.b).map { java.io.File(it.path).parentFile?.name.orEmpty() }.toSet()
+            if (before.empty && before.name == Tape().name && folders.size == 1 && folders.first() !in setOf("Music", "")) next = next.copy(name = folders.first())
             tape = next; status = ""
             scope.launch { store.save(next) }
         }
@@ -88,7 +99,13 @@ class RecordScreen(sealed: SealedLightActivity, private val store: TapeStore) : 
                 )
                 if (status.isNotEmpty()) LightText(text = status, variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(horizontal = 1f.gridUnitsAsDp()))
                 LightScrollView(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp())) {
+                    var folder: String? = null
                     songs.forEach { s ->
+                        val f = java.io.File(s.path).parentFile?.name.orEmpty()
+                        if (f != folder) {
+                            folder = f
+                            LightText(text = f.uppercase(), variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.6f.gridUnitsAsDp(), bottom = 0.1f.gridUnitsAsDp()))
+                        }
                         val onA = tape.a.indexOfFirst { it.path == s.path }.takeIf { it >= 0 }?.let { "A${it + 1}" }
                         val onB = tape.b.indexOfFirst { it.path == s.path }.takeIf { it >= 0 }?.let { "B${it + 1}" }
                         Row(Modifier.fillMaxWidth().lightClickable { add(s) }.padding(vertical = 0.45f.gridUnitsAsDp())) {
@@ -103,6 +120,7 @@ class RecordScreen(sealed: SealedLightActivity, private val store: TapeStore) : 
                 LightBottomBar(
                     listOf(
                         LightBarButton.Text(text = if (sure) "SURE?" else "ERASE", onClick = ::erase),
+                        LightBarButton.Text(text = "FILL", onClick = ::fill),
                         LightBarButton.Text(text = "DONE", onClick = { goBack(Unit) }),
                     ),
                 )

@@ -8,8 +8,10 @@ A cassette for your own music on the Light Phone III. Record two sides of up to 
   <img src="screenshots/sideb.png" width="240" alt="Side B, where side A's tape ended">
 </p>
 
-- **Record a tape (TAPE):** tap songs in the order you want them. Side A fills first, then side B, thirty minutes each, like a C60. Tap the name at the top to label it. **ERASE** starts a blank tape.
-- **Songs** come from the tool's Music folder, which you fill from a computer through the Tool Manager, and, with music access, from Light's own Music tool.
+- **Record a tape (TAPE):** tap songs in the order you want them; tap one again to take it off. Side A fills first, then side B, thirty minutes each, like a C60. **FILL** records everything else in order, folder by folder, and a blank tape filled from one folder takes its name. Tap the name at the top to label it. **ERASE** starts a blank tape.
+- **Songs** come from the tool's Music folder, which you fill from a computer through the Tool Manager, and, with music access, from Light's own Music tool and the phone's Music folder.
+- **Four cassettes:** tap the name at the top left to switch between Classic, Chrome, Stripes and Clear. The reel with less tape on it turns faster, as on a real deck.
+- The big number is where the head is on this side, from 0:00 to 30:00; below it, how much tape is left.
 - **Play** with **PLAY** or by pressing the wheel; it keeps playing with the screen off.
 - **Wind** by turning the wheel or dragging across the cassette: twelve seconds of tape a click, with the whirr. The counter and both reels move with it, and winding runs from one song into the next.
 - **FLIP** turns the tape over. As on a real cassette, side B starts where side A's tape ended, so flipping half way leaves you half way through side B.

@@ -36,6 +36,17 @@ class TapeTest {
         assertEquals(20 * 60_000L, f.posMs)
         assertEquals(t, f.flipped())
         assertEquals("1:05", Tape.clock(65_000))
-        assertEquals("000", Tape().counter())
+    }
+
+    @Test
+    fun fillAndErase() {
+        val songs = (1..20).map { s(4) .copy(path = "/x/$it") }
+        val t = Tape().fill(songs)
+        assertEquals(7, t.a.size)
+        assertEquals(7, t.b.size)
+        assertEquals(t, t.fill(songs))
+        val e = t.copy(posMs = 28 * 60_000L).erase("/x/2")
+        assertEquals(6, e.a.size)
+        assertEquals(24 * 60_000L, e.posMs)
     }
 }
