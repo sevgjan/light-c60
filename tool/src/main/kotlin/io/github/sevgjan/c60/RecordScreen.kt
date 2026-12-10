@@ -95,25 +95,41 @@ class RecordScreen(sealed: SealedLightActivity, private val store: TapeStore) : 
             Column(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
                 LightTopBar(
                     leftButton = LightBarButton.LightIcon(icon = LightIcons.BACK, onClick = { goBack(Unit) }),
-                    center = LightTopBarCenter.TwoLineDetail(tape.name, "A ${Tape.clock(tape.used(0))} · B ${Tape.clock(tape.used(1))} of 30:00", onClick = ::rename),
+                    center = LightTopBarCenter.TwoLineDetail(tape.name, "tap to rename", onClick = ::rename),
                 )
                 if (status.isNotEmpty()) LightText(text = status, variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(horizontal = 1f.gridUnitsAsDp()))
                 LightScrollView(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp())) {
-                    var folder: String? = null
-                    songs.forEach { s ->
-                        val f = java.io.File(s.path).parentFile?.name.orEmpty()
-                        if (f != folder) {
-                            folder = f
-                            LightText(text = f.uppercase(), variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.6f.gridUnitsAsDp(), bottom = 0.1f.gridUnitsAsDp()))
-                        }
-                        val onA = tape.a.indexOfFirst { it.path == s.path }.takeIf { it >= 0 }?.let { "A${it + 1}" }
-                        val onB = tape.b.indexOfFirst { it.path == s.path }.takeIf { it >= 0 }?.let { "B${it + 1}" }
-                        Row(Modifier.fillMaxWidth().lightClickable { add(s) }.padding(vertical = 0.45f.gridUnitsAsDp())) {
+                    @Composable fun header(text: String) = LightText(text = text, variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.7f.gridUnitsAsDp(), bottom = 0.1f.gridUnitsAsDp()))
+                    @Composable fun row(s: Song, left: String?, right: String?) {
+                        Row(Modifier.fillMaxWidth().lightClickable { add(s) }.padding(vertical = 0.4f.gridUnitsAsDp()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            if (left != null) LightText(text = left, variant = LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(end = 0.5f.gridUnitsAsDp()))
                             Column(Modifier.weight(1f)) {
                                 LightText(text = s.title, variant = LightTextVariant.Copy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 LightText(text = listOfNotNull(s.artist.ifBlank { null }, Tape.clock(s.ms)).joinToString(" · "), variant = LightTextVariant.Fine, lighten = true, maxLines = 1)
                             }
-                            (onA ?: onB)?.let { LightText(text = it, variant = LightTextVariant.Copy) }
+                            if (right != null) LightText(text = right, variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(start = 0.5f.gridUnitsAsDp()))
+                        }
+                    }
+                    // What is on the tape, side by side, in the order it plays.
+                    if (tape.empty) {
+                        LightText(text = "The tape is blank. Tap songs below to record them onto it, in the order you want them, or FILL to record them all.", variant = LightTextVariant.Copy, lighten = true, modifier = Modifier.padding(top = 0.6f.gridUnitsAsDp()))
+                    } else {
+                        LightText(text = "Tap a song on the tape to take it off.", variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.4f.gridUnitsAsDp()))
+                        for (side in 0..1) {
+                            val list = tape.songs(side)
+                            header("SIDE ${if (side == 0) "A" else "B"} \u00b7 ${Tape.clock(tape.used(side))} OF 30:00")
+                            if (list.isEmpty()) LightText(text = "empty", variant = LightTextVariant.Copy, lighten = true)
+                            list.forEachIndexed { i, s -> row(s, "${i + 1}", null) }
+                        }
+                    }
+                    // Songs still to record, grouped by folder.
+                    val left = songs.filterNot { tape.has(it.path) }
+                    if (left.isNotEmpty()) {
+                        var folder: String? = null
+                        left.forEach { s ->
+                            val f = java.io.File(s.path).parentFile?.name.orEmpty()
+                            if (f != folder) { folder = f; header("ADD FROM ${f.uppercase()}") }
+                            row(s, null, "ADD")
                         }
                     }
                 }

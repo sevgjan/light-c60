@@ -1,7 +1,6 @@
 package io.github.sevgjan.c60
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,8 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
@@ -47,7 +44,7 @@ fun DeckKeys(
     onFlip: () -> Unit,
     onEject: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().height(78.dp).background(Color(0xFF0B0B0B)).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp, vertical = 4.dp)) {
         Key("REW", Icon.Rew, latched = false, repeat = { onWind(-1) })
         Key("PLAY", Icon.Play, latched = playing, onClick = onPlay)
         Key("F.FWD", Icon.Ffwd, latched = false, repeat = { onWind(1) })
@@ -77,17 +74,10 @@ private fun androidx.compose.foundation.layout.RowScope.Key(label: String, icon:
     ) { key(label, icon, down = held || latched, lit = latched) }
 }
 
-private fun DrawScope.key(label: String, icon: Icon, down: Boolean, lit: Boolean) {
+private fun DrawScope.key(@Suppress("UNUSED_PARAMETER") label: String, icon: Icon, down: Boolean, lit: Boolean) {
     val w = size.width; val h = size.height
     val gap = w * 0.06f
-    val labelH = h * 0.26f
-    // Label, with a lamp beside it on a latched key.
-    val nc = drawContext.canvas.nativeCanvas
-    val p = android.graphics.Paint().apply {
-        isAntiAlias = true; textSize = labelH * 0.62f; letterSpacing = 0.08f; isFakeBoldText = true
-        color = (if (lit) Color.White else Color(0xFF8A8A8A)).toArgb(); textAlign = android.graphics.Paint.Align.CENTER
-    }
-    nc.drawText(label, w / 2, labelH * 0.72f, p)
+    val labelH = h * 0.06f
     val lip = if (down) h * 0.03f else h * 0.09f
     val top = labelH + (if (down) h * 0.07f else 0f)
     val bottom = h - h * 0.02f

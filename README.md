@@ -8,8 +8,8 @@ A cassette for your own music on the Light Phone III. Record two sides of up to 
   <img src="screenshots/sideb.png" width="240" alt="Side B, where side A's tape ended">
 </p>
 
-- **The deck keys** at the bottom work like a real deck: **REW** and **F.FWD** wind while you hold them, **PLAY** and **PAUSE** latch down (with a lamp), **STOP** releases them, **FLIP** turns the tape over and **EJECT** takes the tape out to record it.
-- **Record a tape (EJECT):** tap songs in the order you want them; tap one again to take it off. Side A fills first, then side B, thirty minutes each, like a C60. **FILL** records everything else in order, folder by folder, and a blank tape filled from one folder takes its name. Tap the name at the top to label it. **ERASE** starts a blank tape.
+- **The deck keys** at the bottom work like a real deck: **REW** and **F.FWD** wind while you hold them, **PLAY** and **PAUSE** latch down (with a lamp), **STOP** releases them and takes the tape back to the start of the song, **FLIP** turns the tape over and **EJECT** takes the tape out to record it.
+- **Record a tape (EJECT):** the tape is listed side by side; below it, the songs you can add. Tap a song to record it onto the tape, tap one on the tape to take it off. Side A fills first, then side B, thirty minutes each, like a C60. **FILL** records everything else in order, folder by folder, and a blank tape filled from one folder takes its name. Tap the name at the top to label it. **ERASE** starts a blank tape.
 - **Songs** come from the tool's Music folder, which you fill from a computer through the Tool Manager, and, with music access, from Light's own Music tool and the phone's Music folder.
 - **Four cassettes:** tap the name at the top left to switch between Classic, Chrome, Stripes and Clear. The reel with less tape on it turns faster, as on a real deck.
 - The big number is where the head is on this side, from 0:00 to 30:00; below it, how much tape is left.

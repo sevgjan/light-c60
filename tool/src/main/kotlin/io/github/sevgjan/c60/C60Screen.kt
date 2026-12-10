@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.math.sin
@@ -108,12 +109,15 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
 
     fun reload() { viewModelScope.launch { tape.value = store.load().let { it.copy(side = tape.value.side.takeIf { _ -> !it.empty } ?: it.side) }; queuedSide = -1 } }
 
-    private suspend fun handle(): LightAudioPlayer? {
-        player?.let { return it }
-        val p = audio.newPlayer(LightPlayerSpec(playback = LightAudioPlayback.Detached))
-        if (!p.awaitReady()) return null
+    private val opening = kotlinx.coroutines.sync.Mutex()
+
+    /** The one detached player; quick presses wait for the first to open it rather than opening a second. */
+    private suspend fun handle(): LightAudioPlayer? = opening.withLock {
+        player?.let { return@withLock it }
+        val p = runCatching { audio.newPlayer(LightPlayerSpec(playback = LightAudioPlayback.Detached)) }.getOrNull() ?: return@withLock null
+        if (!p.awaitReady()) { p.release(); return@withLock null }
         player = p
-        return p
+        p
     }
 
     /** PLAY latches down; pressed again while paused it carries on. */
@@ -140,9 +144,11 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
         if (paused.value) { p.play(); paused.value = false } else { p.pause(); paused.value = true; save() }
     }
 
-    /** STOP releases PLAY and PAUSE; the tape stays where it is. */
+    /** STOP releases PLAY and PAUSE and takes the head back to the start of the song. */
     fun stop() {
         player?.pause()
+        val t = tape.value
+        t.at(t.posMs)?.let { (i, _) -> tape.value = t.copy(posMs = t.startOf(i)); player?.let { p -> if (queuedSide == t.side) cue(p, i, 0) } }
         playing.value = false
         paused.value = false
         save()
