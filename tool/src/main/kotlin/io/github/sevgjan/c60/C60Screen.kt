@@ -259,10 +259,12 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
         var face by remember { mutableStateOf<Tape?>(null) }
         LaunchedEffect(tape.side) {
             if (face == null) return@LaunchedEffect
+            // Over to B one way, back to A the other, like turning it in your hand and back.
+            val dir = if (tape.side == 1) 1f else -1f
             turn.snapTo(0f)
-            turn.animateTo(90f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
+            turn.animateTo(90f * dir, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
             face = null
-            turn.snapTo(-90f)
+            turn.snapTo(-90f * dir)
             launch { delay(170); viewModel.clack() }
             turn.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 320f))
         }
