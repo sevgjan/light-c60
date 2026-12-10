@@ -3,7 +3,16 @@ package io.github.sevgjan.c60
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class Song(val path: String, val title: String, val artist: String, val ms: Long)
+data class Song(
+    val path: String,
+    val title: String,
+    val artist: String,
+    val ms: Long,
+    val album: String = "",
+    val albumArtist: String = "",
+    val track: Int = 0,
+    val disc: Int = 0,
+)
 
 /**
  * A C60: up to thirty minutes a side. The songs are one list, in the order they play: side A takes

@@ -69,10 +69,10 @@ class ShelfScreen(sealed: SealedLightActivity, private val deck: DeckViewModel) 
                 LightScrollView(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp())) {
                     shelf.tapes.forEach { t ->
                         Row(
-                            Modifier.fillMaxWidth().lightClickable { deck.select(t.id); goBack(Unit) }.padding(vertical = 0.5f.gridUnitsAsDp()),
+                            Modifier.fillMaxWidth().lightClickable { deck.select(t.id); goBack(Unit) }.padding(vertical = 0.3f.gridUnitsAsDp()),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Canvas(Modifier.fillMaxWidth(0.38f).aspectRatio(1.56f)) { cassette(t.copy(side = 0, posMs = 0), 0f, t.look) }
+                            Canvas(Modifier.fillMaxWidth(0.33f).aspectRatio(1.56f)) { cassette(t.copy(side = 0, posMs = 0), 0f, t.look) }
                             Column(Modifier.weight(1f).padding(start = 0.8f.gridUnitsAsDp())) {
                                 LightText(text = t.name, variant = LightTextVariant.Copy, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 LightText(text = if (t.empty) "blank" else "${t.list.size} songs · ${Tape.clock(t.length)}", variant = LightTextVariant.Fine, lighten = true, maxLines = 1)
