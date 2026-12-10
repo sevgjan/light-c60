@@ -1,21 +1,23 @@
 # C60
 
-A cassette for your own music on the Light Phone III. Record two sides of up to thirty minutes from your songs, then listen in order. There is no skip button: the scroll wheel winds the tape, and winding takes time.
+A cassette deck for your own music on the Light Phone III. Make tapes of up to an hour, thirty minutes a side, then play them start to finish. There is no skip button: the tape winds, and winding takes a moment.
 
 <p align="center">
-  <img src="screenshots/playing.png" width="240" alt="Side A playing, the fourth song">
-  <img src="screenshots/record.png" width="240" alt="Recording a tape called Late summer">
-  <img src="screenshots/sideb.png" width="240" alt="Side B, where side A's tape ended">
+  <img src="screenshots/deck.png" width="240" alt="The deck, side A playing">
+  <img src="screenshots/songs.png" width="240" alt="The songs on a tape, side A and side B">
+  <img src="screenshots/shelf.png" width="240" alt="The shelf of tapes">
 </p>
 
-- **The deck keys** at the bottom work like a real deck: **REW** and **F.FWD** wind while you hold them, **PLAY** and **PAUSE** latch down (with a lamp), **STOP** releases them and takes the tape back to the start of the song, **FLIP** turns the tape over and **EJECT** takes the tape out to record it.
-- **Record a tape (EJECT):** the tape is listed side by side; below it, the songs you can add. Tap a song to record it onto the tape, tap one on the tape to take it off. Side A fills first, then side B, thirty minutes each, like a C60. **FILL** records everything else in order, folder by folder, and a blank tape filled from one folder takes its name. Tap the name at the top to label it. **ERASE** starts a blank tape.
-- **Songs** come from the tool's Music folder, which you fill from a computer through the Tool Manager, and, with music access, from Light's own Music tool and the phone's Music folder.
-- **Four cassettes:** tap the name at the top left to switch between Classic, Chrome, Stripes and Clear. The reel with less tape on it turns faster, as on a real deck.
-- The big number is where the head is on this side, from 0:00 to 30:00; below it, how much tape is left.
-- **Play** with **PLAY** or by pressing the wheel (pressing it again pauses); it keeps playing with the screen off.
-- **Wind** by turning the wheel or dragging across the cassette: twelve seconds of tape a click, with the whirr. The counter and both reels move with it, and winding runs from one song into the next.
-- **FLIP** turns the cassette over, with the turn and the clack. As on a real cassette, side B starts where side A's tape ended, so flipping half way leaves you half way through side B.
+**Making a tape.** Press **EJECT**: the cassette pops out and your tapes are on the shelf. **NEW TAPE** asks for a name, then shows your songs: tap them in the order you want them, or **ADD ALL** for a whole folder. **DONE**, and the tape drops into the deck. Tap any tape on the shelf to play it instead.
+
+**Listening.** **PLAY** (or press the wheel) and the tape plays to the end of side A, winds off, turns itself over and plays side B, like an auto-reverse deck. It keeps playing with the screen off.
+
+- **The keys** work like a real deck's: **REW** and **F.FWD** wind while you hold them, **PLAY** and **PAUSE** latch down with a lamp, **STOP** releases them and goes back to the start of the song, **FLIP** turns the cassette over (and keeps playing), **EJECT** opens the shelf.
+- **Winding** also works with the scroll wheel or by dragging across the cassette, twelve seconds of tape a click, with the whirr.
+- **SONGS** shows the tape's card: side A, side B. Tap a song and the deck winds to it, turning the tape over if it's on the other side.
+- **EDIT** (in SONGS): drag the lines to change the order, tap the cross to take a song off (with UNDO), tap the cassette to change its design (Classic, Chrome, Stripes, Clear), tap the name to rename it, or delete the tape.
+- **Sides fill themselves.** The songs are one list in the order they play; side A takes them until the next one doesn't fit in thirty minutes, and side B takes the rest. As on a real cassette, side B starts where side A's tape ends, so turning over half way through side A leaves you half way through side B.
+- **Songs** come from the tool's Music folder, which you fill from a computer with the Tool Manager (C60 › Music), and, with music access, from Light's Music tool and the phone's Music folder.
 - The volume keys set the media volume while the tool is open, not the ringer.
 
 ## Privacy
