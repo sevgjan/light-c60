@@ -23,6 +23,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.datastore.core.DataStore
@@ -83,11 +86,12 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
     private var player: LightAudioPlayer? = null
     private var queuedSide = -1
     private var whirr: FloatArray? = null
+    private var clack: FloatArray? = null
     private var windStopAt = 0L
 
     init {
         viewModelScope.launch { tape.value = store.load(); look.value = store.look() }
-        viewModelScope.launch(Dispatchers.Default) { whirr = whirrSound(mixer.rate) }
+        viewModelScope.launch(Dispatchers.Default) { whirr = whirrSound(mixer.rate); clack = clackSound(mixer.rate) }
         viewModelScope.launch {
             while (isActive) {
                 delay(250)
@@ -179,6 +183,9 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
         viewModelScope.launch { store.saveLook(l) }
     }
 
+    /** The cassette landing back in the deck after a flip. */
+    fun clack() { clack?.let { mixer.play(it, 0.8f) } }
+
     fun flip() {
         player?.pause()
         playing.value = false
@@ -197,6 +204,19 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
     }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = WheelKeys.isWheel(keyCode) || volume.isVolume(keyCode)
     override fun onCleared() { save(); volume.release(); player?.release(); mixer.release(); super.onCleared() }
+
+    private fun clackSound(rate: Int): FloatArray {
+        val n = (rate * 0.09).toInt()
+        val r = kotlin.random.Random(7)
+        var hp = 0.0; var prev = 0.0
+        return FloatArray(n) { i ->
+            val t = i.toDouble() / rate
+            val x = r.nextDouble() * 2 - 1
+            hp = 0.6 * (hp + x - prev); prev = x
+            // A plastic tick on top of a soft low knock.
+            (hp * 0.55 * kotlin.math.exp(-t * 140) + sin(2 * Math.PI * 140 * t) * 0.5 * kotlin.math.exp(-t * 45)).toFloat()
+        }
+    }
 
     private fun whirrSound(rate: Int): FloatArray {
         val n = (rate * 0.32).toInt()
@@ -233,6 +253,20 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
         val winding by viewModel.winding.collectAsState()
         val look by viewModel.look.collectAsState()
         var angle by remember { mutableFloatStateOf(0f) }
+        // FLIP turns the cassette over: it lifts and turns away on the old side, and comes round
+        // on the new one, settling with a little spring and a clack.
+        val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+        var face by remember { mutableStateOf<Tape?>(null) }
+        LaunchedEffect(tape.side) {
+            if (face == null) return@LaunchedEffect
+            turn.snapTo(0f)
+            turn.animateTo(90f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
+            face = null
+            turn.snapTo(-90f)
+            launch { delay(170); viewModel.clack() }
+            turn.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 320f))
+        }
+        val shown = face ?: tape
         LaunchedEffect(rolling, winding) {
             var last = 0L
             while (rolling || winding != 0) withFrameNanos { n -> if (last != 0L) angle += ((n - last) / 1e9f) * (if (winding != 0) 900f * winding else 70f); last = n }
@@ -248,7 +282,13 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                 )
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp()), horizontalAlignment = Alignment.CenterHorizontally) {
                     Canvas(
-                        Modifier.fillMaxWidth(0.94f).aspectRatio(1.56f).pointerInput(Unit) {
+                        Modifier.fillMaxWidth(0.94f).aspectRatio(1.56f).graphicsLayer {
+                            val k = kotlin.math.abs(sin(Math.toRadians(turn.value.toDouble()))).toFloat()
+                            rotationY = turn.value
+                            cameraDistance = 10f * density
+                            scaleX = 1f - 0.07f * k; scaleY = scaleX
+                            translationY = -14.dp.toPx() * k
+                        }.pointerInput(Unit) {
                             // Dragging across the cassette winds it, like turning a reel with a pencil.
                             awaitEachGesture {
                                 val down = awaitFirstDown()
@@ -264,7 +304,11 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                                 }
                             }
                         },
-                    ) { cassette(tape, angle, look) }
+                    ) {
+                        cassette(shown, angle, look)
+                        val k = sin(Math.toRadians(turn.value.toDouble().coerceIn(-90.0, 90.0))).let { it * it }.toFloat()
+                        if (k > 0.01f) drawRoundRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f * k), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.04f))
+                    }
                     LightText(text = Tape.clock(tape.posMs), variant = LightTextVariant.Heading, modifier = Modifier.padding(top = 0.4f.gridUnitsAsDp()))
                     when {
                         tape.empty -> LightText(text = "A blank tape. Press EJECT to record songs onto it.", variant = LightTextVariant.Copy, lighten = true, align = TextAlign.Center, modifier = Modifier.padding(top = 1f.gridUnitsAsDp()))
@@ -283,7 +327,7 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                     onPlay = viewModel::play,
                     onPause = viewModel::pause,
                     onStop = viewModel::stop,
-                    onFlip = viewModel::flip,
+                    onFlip = { if (!turn.isRunning) { face = tape; viewModel.flip() } },
                     onEject = ::openRecord,
                 )
             }

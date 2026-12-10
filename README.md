@@ -15,7 +15,7 @@ A cassette for your own music on the Light Phone III. Record two sides of up to 
 - The big number is where the head is on this side, from 0:00 to 30:00; below it, how much tape is left.
 - **Play** with **PLAY** or by pressing the wheel (pressing it again pauses); it keeps playing with the screen off.
 - **Wind** by turning the wheel or dragging across the cassette: twelve seconds of tape a click, with the whirr. The counter and both reels move with it, and winding runs from one song into the next.
-- **FLIP** turns the tape over. As on a real cassette, side B starts where side A's tape ended, so flipping half way leaves you half way through side B.
+- **FLIP** turns the cassette over, with the turn and the clack. As on a real cassette, side B starts where side A's tape ended, so flipping half way leaves you half way through side B.
 - The volume keys set the media volume while the tool is open, not the ringer.
 
 ## Privacy
