@@ -43,7 +43,6 @@ import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightMediaMetadata
 import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.ui.LightBarButton
-import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
@@ -78,6 +77,7 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
     val volume = VolumeKeys(audio)
     val tape = MutableStateFlow(Tape())
     val playing = MutableStateFlow(false)
+    val paused = MutableStateFlow(false)
     val winding = MutableStateFlow(0)
     val look = MutableStateFlow(Look.Classic)
     private var player: LightAudioPlayer? = null
@@ -97,7 +97,7 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
                 if (idx >= 0 && queuedSide == tape.value.side) {
                     tape.value = tape.value.copy(posMs = tape.value.startOf(idx) + p.positionMs.value)
                 }
-                if (p.playbackState.value.toString().contains("Ended", ignoreCase = true)) { playing.value = false; tape.value = tape.value.copy(posMs = tape.value.used(tape.value.side)); save() }
+                if (p.playbackState.value.toString().contains("Ended", ignoreCase = true)) { playing.value = false; paused.value = false; tape.value = tape.value.copy(posMs = tape.value.used(tape.value.side)); save() }
             }
         }
     }
@@ -112,11 +112,12 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
         return p
     }
 
-    fun toggle() {
+    /** PLAY latches down; pressed again while paused it carries on. */
+    fun play() {
+        if (playing.value) { if (paused.value) pause(); return }
         viewModelScope.launch {
             val p = handle() ?: return@launch
             val t = tape.value
-            if (playing.value) { p.pause(); playing.value = false; save(); return@launch }
             val (index, offset) = t.at(t.posMs) ?: return@launch
             if (queuedSide != t.side) {
                 p.setMediaQueue(t.songs().map { LightAudioItem(LightAudioSource.FileSource(File(it.path)), LightMediaMetadata(title = it.title, artist = it.artist, album = t.name)) }, index, offset)
@@ -124,8 +125,26 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
             } else cue(p, index, offset)
             p.play()
             playing.value = true
+            paused.value = false
         }
     }
+
+    /** PAUSE latches too: the tape stops under the head and PLAY stays down. */
+    fun pause() {
+        val p = player ?: return
+        if (!playing.value) return
+        if (paused.value) { p.play(); paused.value = false } else { p.pause(); paused.value = true; save() }
+    }
+
+    /** STOP releases PLAY and PAUSE; the tape stays where it is. */
+    fun stop() {
+        player?.pause()
+        playing.value = false
+        paused.value = false
+        save()
+    }
+
+    fun press() = if (playing.value) pause() else play()
 
     private fun cue(p: LightAudioPlayer, index: Int, offset: Long) {
         if (p.currentMediaItemIndex.value == index) p.seekTo(offset)
@@ -148,7 +167,7 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
             if (System.currentTimeMillis() >= windStopAt) {
                 winding.value = 0
                 val p = player
-                if (playing.value && p != null) { val at = tape.value.at(pos); if (at == null) { p.pause(); playing.value = false } else cue(p, at.first, at.second) }
+                if (playing.value && p != null) { val at = tape.value.at(pos); if (at == null) { p.pause(); playing.value = false; paused.value = false } else cue(p, at.first, at.second) }
                 save()
             }
         }
@@ -163,6 +182,7 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
     fun flip() {
         player?.pause()
         playing.value = false
+        paused.value = false
         tape.value = tape.value.flipped()
         queuedSide = -1
         save()
@@ -172,7 +192,7 @@ class DeckViewModel(val store: TapeStore, private val audio: LightAudio, private
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val t = WheelKeys.turn(keyCode)
-        when { t != 0 -> wind(t); WheelKeys.isPress(keyCode) -> if (event.repeatCount == 0) toggle(); else -> return volume.onKeyDown(keyCode) }
+        when { t != 0 -> wind(t); WheelKeys.isPress(keyCode) -> if (event.repeatCount == 0) press(); else -> return volume.onKeyDown(keyCode) }
         return true
     }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = WheelKeys.isWheel(keyCode) || volume.isVolume(keyCode)
@@ -208,12 +228,14 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
         val themeColors by LightThemeController.colors.collectAsState()
         val tape by viewModel.tape.collectAsState()
         val playing by viewModel.playing.collectAsState()
+        val paused by viewModel.paused.collectAsState()
+        val rolling = playing && !paused
         val winding by viewModel.winding.collectAsState()
         val look by viewModel.look.collectAsState()
         var angle by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(playing, winding) {
+        LaunchedEffect(rolling, winding) {
             var last = 0L
-            while (playing || winding != 0) withFrameNanos { n -> if (last != 0L) angle += ((n - last) / 1e9f) * (if (winding != 0) 900f * winding else 70f); last = n }
+            while (rolling || winding != 0) withFrameNanos { n -> if (last != 0L) angle += ((n - last) / 1e9f) * (if (winding != 0) 900f * winding else 70f); last = n }
         }
         val at = tape.at(tape.posMs)
         val song = at?.let { tape.songs()[it.first] }
@@ -223,11 +245,10 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                 LightTopBar(
                     leftButton = LightBarButton.Text(text = look.name.uppercase(), onClick = viewModel::nextLook),
                     center = LightTopBarCenter.TwoLineDetail("C60", "side ${if (tape.side == 0) "A" else "B"}"),
-                    rightButton = LightBarButton.Text(text = "TAPE", onClick = ::openRecord),
                 )
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp()), horizontalAlignment = Alignment.CenterHorizontally) {
                     Canvas(
-                        Modifier.fillMaxWidth().aspectRatio(1.56f).pointerInput(Unit) {
+                        Modifier.fillMaxWidth(0.94f).aspectRatio(1.56f).pointerInput(Unit) {
                             // Dragging across the cassette winds it, like turning a reel with a pencil.
                             awaitEachGesture {
                                 val down = awaitFirstDown()
@@ -244,22 +265,26 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                             }
                         },
                     ) { cassette(tape, angle, look) }
-                    LightText(text = Tape.clock(tape.posMs), variant = LightTextVariant.Heading, modifier = Modifier.padding(top = 0.6f.gridUnitsAsDp()))
+                    LightText(text = Tape.clock(tape.posMs), variant = LightTextVariant.Heading, modifier = Modifier.padding(top = 0.4f.gridUnitsAsDp()))
                     when {
-                        tape.empty -> LightText(text = "A blank tape. Tap TAPE to record songs onto it.", variant = LightTextVariant.Copy, lighten = true, align = TextAlign.Center, modifier = Modifier.padding(top = 1f.gridUnitsAsDp()))
+                        tape.empty -> LightText(text = "A blank tape. Press EJECT to record songs onto it.", variant = LightTextVariant.Copy, lighten = true, align = TextAlign.Center, modifier = Modifier.padding(top = 1f.gridUnitsAsDp()))
                         song != null -> {
                             LightText(text = "${at.first + 1}. ${song.title}", variant = LightTextVariant.Copy, align = TextAlign.Center, maxLines = 1)
                             LightText(text = song.artist, variant = LightTextVariant.Fine, lighten = true, maxLines = 1)
                         }
                         else -> LightText(text = "end of side ${if (tape.side == 0) "A" else "B"}. flip the tape", variant = LightTextVariant.Copy, lighten = true)
                     }
-                    LightText(text = "${Tape.clock(Tape.SIDE_MS - tape.posMs)} of tape left \u00b7 drag to wind", variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.3f.gridUnitsAsDp()))
+                    LightText(text = "${Tape.clock(Tape.SIDE_MS - tape.posMs)} left on side ${if (tape.side == 0) "A" else "B"}", variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.3f.gridUnitsAsDp()))
                 }
-                LightBottomBar(
-                    listOf(
-                        LightBarButton.Text(text = "FLIP", onClick = viewModel::flip),
-                        LightBarButton.Text(text = if (playing) "PAUSE" else "PLAY", onClick = viewModel::toggle),
-                    ),
+                DeckKeys(
+                    playing = playing,
+                    paused = paused,
+                    onWind = viewModel::wind,
+                    onPlay = viewModel::play,
+                    onPause = viewModel::pause,
+                    onStop = viewModel::stop,
+                    onFlip = viewModel::flip,
+                    onEject = ::openRecord,
                 )
             }
         }
