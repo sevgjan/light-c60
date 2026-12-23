@@ -13,6 +13,7 @@ import com.thelightphone.sdk.audio.LightAudioPlayback
 import com.thelightphone.sdk.audio.LightAudioPlayer
 import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightMediaMetadata
+import com.thelightphone.sdk.audio.LightPlaybackState
 import com.thelightphone.sdk.audio.LightPlayerSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +24,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.math.abs
@@ -62,33 +64,90 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     val flipFrom = MutableStateFlow<Tape?>(null)
     val flips = MutableStateFlow(0)
 
+    /** Why the tape stopped by itself, until a key is pressed; null when all is well. */
+    val trouble = MutableStateFlow<String?>(null)
+
     val tape: Tape get() = shelf.value.now
 
     private var player: LightAudioPlayer? = null
     private var queued: String? = null
     private var whirr: FloatArray? = null
     private var clack: FloatArray? = null
-    private var windStopAt = 0L
+    private var winds = 0
+    private val watch = PlayWatch()
     private var job: Job? = null
     private val opening = Mutex()
 
     init {
-        viewModelScope.launch { shelf.value = store.load() }
+        viewModelScope.launch { shelf.value = store.load(); rejoin() }
         viewModelScope.launch(Dispatchers.Default) { whirr = whirrSound(mixer.rate); clack = clackSound(mixer.rate) }
         viewModelScope.launch {
             while (isActive) {
                 delay(250)
-                val p = player ?: continue
                 // Not while the tape is being wound: the player is paused and would put the head back.
-                if (!playing.value || paused.value || job?.isActive == true || winding.value != 0) continue
-                val t = tape
-                if (queued == key(t)) {
-                    val idx = p.currentMediaItemIndex.value
-                    if (idx >= 0) set(t.copy(posMs = t.startOf(idx) + p.positionMs.value))
-                }
-                if (p.playbackState.value.toString().contains("Ended", ignoreCase = true)) sideEnded()
+                if (job?.isActive == true || winding.value != 0) continue
+                player?.let { follow(it) }
             }
         }
+    }
+
+    /**
+     * Keeps the deck in step with the player, which can also be paused, resumed or stopped by the
+     * lock screen, a headset, a call or a song that won't open. The keys always show what it does.
+     */
+    private suspend fun follow(p: LightAudioPlayer) {
+        val t = tape
+        val state = p.playbackState.value
+        if (!playing.value || paused.value) {
+            if (!p.isPlaying.value || !watch.settled()) return
+            if (queued != key(t)) { hush(); return }
+            playing.value = true
+            paused.value = false
+        }
+        if (queued == key(t) && state != LightPlaybackState.Idle) {
+            val idx = p.currentMediaItemIndex.value
+            if (idx >= 0) set(t.copy(posMs = t.startOf(idx) + p.positionMs.value))
+        }
+        if (state == LightPlaybackState.Ended) { sideEnded(); return }
+        when (watch.look(p.playWhenReady.value, p.isPlaying.value, state == LightPlaybackState.Buffering, p.error.value != null || state == LightPlaybackState.Idle)) {
+            PlayWatch.Verdict.Fine -> Unit
+            PlayWatch.Verdict.PausedOutside -> { paused.value = true; save() }
+            PlayWatch.Verdict.Retry -> { letGo(); start(again = true) }
+            PlayWatch.Verdict.GiveUp -> giveUp()
+        }
+    }
+
+    /** Opened again while the tape was still playing from last time: pick it up where it is. */
+    private suspend fun rejoin() {
+        val live = lastQueued ?: return
+        val p = handle() ?: return
+        if (queued != null || playing.value) return // a key was pressed meanwhile
+        val t = tape
+        if (live != key(t)) { if (p.isPlaying.value) hush(); return }
+        val idx = p.currentMediaItemIndex.value
+        if (idx < 0) return
+        queued = live
+        if (p.playbackState.value == LightPlaybackState.Ended) set(t.copy(posMs = t.used(t.side)))
+        else if (p.isPlaying.value) {
+            set(t.copy(posMs = t.startOf(idx) + p.positionMs.value))
+            watch.started(again = false)
+            playing.value = true
+        }
+    }
+
+    /** Drops the handle on the player, so the next start opens a fresh one. */
+    private fun letGo() { player?.release(); player = null; queued = null }
+
+    /** Releases the keys and says why, so PLAY can be pressed again. */
+    private fun giveUp() {
+        val t = tape
+        val file = t.at(t.posMs)?.let { File(t.songs()[it.first].path) }
+        hush()
+        letGo()
+        playing.value = false
+        paused.value = false
+        trouble.value = if (file != null && !file.canRead()) "Can't open this song. Is it still there?" else "Couldn't play. Press PLAY to try again."
+        save()
     }
 
     private fun set(t: Tape) { shelf.value = shelf.value.with(t) }
@@ -100,20 +159,22 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     private suspend fun handle(): LightAudioPlayer? = opening.withLock {
         player?.let { return@withLock it }
         val p = runCatching { audio.newPlayer(LightPlayerSpec(playback = LightAudioPlayback.Detached)) }.getOrNull() ?: return@withLock null
-        if (!p.awaitReady()) { p.release(); return@withLock null }
+        if (withTimeoutOrNull(OPEN_MS) { p.awaitReady() } != true) { p.release(); return@withLock null }
         player = p
         p
     }
 
     /** Plays from the head, loading the side into the player if it isn't the one loaded. */
-    private suspend fun start() {
-        val p = handle() ?: run { playing.value = false; paused.value = false; return }
+    private suspend fun start(again: Boolean = false) {
+        val p = handle() ?: handle() ?: run { giveUp(); return }
         val t = tape
         val (i, off) = t.at(t.posMs) ?: run { playing.value = false; paused.value = false; return }
-        if (queued != key(t)) { p.setMediaQueue(items(t), i, off); queued = key(t) }
-        else if (p.currentMediaItemIndex.value == i) p.seekTo(off)
-        else p.setMediaQueue(items(t), i, off)
+        // A player that failed or isn't ready yet can't seek: load the side again.
+        val loaded = queued == key(t) && p.currentMediaItemIndex.value == i && p.error.value == null && p.durationMs.value > 0
+        if (loaded) p.seekTo(off) else { p.setMediaQueue(items(t), i, off); queued = key(t); lastQueued = queued }
+        watch.started(again)
         p.play()
+        trouble.value = null
         playing.value = true
         paused.value = false
     }
@@ -125,6 +186,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     /** PLAY latches down. Past the last song it turns the tape over first, or winds back to the start. */
     fun play() {
         if (playing.value) { if (paused.value) pause(); return }
+        trouble.value = null
         val t = tape
         if (t.empty) return
         playing.value = true
@@ -147,6 +209,8 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     /** STOP releases PLAY and PAUSE and takes the head back to the start of the song. */
     fun stop() {
         job?.cancel()
+        winds++
+        trouble.value = null
         hush()
         val t = tape
         t.at(t.posMs)?.let { (i, _) -> set(t.copy(posMs = t.startOf(i))) }
@@ -162,6 +226,8 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     fun flip() {
         val was = playing.value && !paused.value
         job?.cancel()
+        winds++
+        trouble.value = null
         winding.value = 0
         hush()
         job = viewModelScope.launch {
@@ -177,12 +243,13 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
         val pos = (t.posMs + d * 12_000L).coerceIn(0, Tape.SIDE_MS)
         set(t.copy(posMs = pos))
         winding.value = d
-        windStopAt = System.currentTimeMillis() + 300
+        trouble.value = null
+        val mine = ++winds
         whirr?.let { mixer.play(it, 0.6f) }
         if (playing.value && !paused.value) hush()
         viewModelScope.launch {
             delay(320)
-            if (System.currentTimeMillis() >= windStopAt && winding.value == d) {
+            if (winds == mine) {
                 winding.value = 0
                 // Wound past the last song while playing: on to the end of the side, as if it had played there.
                 if (playing.value && !paused.value) { if (tape.at(tape.posMs) == null) sideEnded() else start() }
@@ -196,6 +263,8 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
         if (side !in 0..1) return
         val was = playing.value && !paused.value
         job?.cancel()
+        winds++
+        trouble.value = null
         hush()
         job = viewModelScope.launch {
             delay(350) // back on the deck first, to see it
@@ -216,6 +285,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
         val t0 = System.currentTimeMillis()
         var lastWhirr = 0L
         winding.value = d.sign.toInt()
+        val mine = ++winds
         try {
             while (true) {
                 val now = System.currentTimeMillis()
@@ -226,7 +296,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
                 if (f >= 1f) break
                 delay(16)
             }
-        } finally { winding.value = 0 }
+        } finally { if (winds == mine) winding.value = 0 } // not if the wheel has taken over
     }
 
     /** Turns the cassette over, and waits for the turn to land. */
@@ -266,6 +336,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     fun select(id: Long) {
         if (id == shelf.value.current) return
         job?.cancel(); hush()
+        trouble.value = null
         playing.value = false; paused.value = false
         shelf.value = shelf.value.copy(current = id)
         save()
@@ -273,6 +344,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
 
     fun newTape(name: String) {
         job?.cancel(); hush()
+        trouble.value = null
         playing.value = false; paused.value = false
         shelf.value = shelf.value.added(name)
         save()
@@ -293,6 +365,7 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
         val cur = before.at(before.posMs)?.let { (i, off) -> before.songs()[i].path to off }
         var after = transform(before)
         if (after == before) return
+        trouble.value = null
         if (cur != null) {
             val j = after.songs().indexOfFirst { it.path == cur.first }
             after = if (j >= 0) after.copy(posMs = after.startOf(j) + cur.second) else after
@@ -337,5 +410,12 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
             out[i] = ((lp - bp) * 0.9 * env * (0.7 + 0.3 * sin(i * 2 * Math.PI * 38 / rate))).toFloat()
         }
         return out
+    }
+
+    private companion object {
+        const val OPEN_MS = 5_000L
+
+        /** What the player was last given. It outlives the deck, which may be closed and opened again while it plays. */
+        var lastQueued: String? = null
     }
 }

@@ -81,6 +81,7 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
         val winding by viewModel.winding.collectAsState()
         val flips by viewModel.flips.collectAsState()
         val flipFrom by viewModel.flipFrom.collectAsState()
+        val trouble by viewModel.trouble.collectAsState()
         val rolling = playing && !paused
         var angle by remember { mutableFloatStateOf(0f) }
 
@@ -166,7 +167,9 @@ class C60Screen(private val sealed: SealedLightActivity) : LightScreen<Unit, Dec
                         tape.songs(1 - tape.side).isNotEmpty() -> LightText(text = "End of side B. PLAY turns it over.", variant = LightTextVariant.Copy, lighten = true, align = TextAlign.Center)
                         else -> LightText(text = "End of the songs. PLAY winds back.", variant = LightTextVariant.Copy, lighten = true, align = TextAlign.Center)
                     }
-                    if (!tape.empty) LightText(text = "${Tape.clock(Tape.SIDE_MS - tape.posMs)} left on side $sideName", variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.3f.gridUnitsAsDp()))
+                    val stopped = trouble
+                    if (stopped != null) LightText(text = stopped, variant = LightTextVariant.Fine, align = TextAlign.Center, modifier = Modifier.padding(top = 0.3f.gridUnitsAsDp()))
+                    else if (!tape.empty) LightText(text = "${Tape.clock(Tape.SIDE_MS - tape.posMs)} left on side $sideName", variant = LightTextVariant.Fine, lighten = true, modifier = Modifier.padding(top = 0.3f.gridUnitsAsDp()))
                 }
                 DeckKeys(
                     playing = playing,
