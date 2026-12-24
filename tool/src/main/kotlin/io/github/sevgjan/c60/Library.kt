@@ -57,12 +57,12 @@ object Library {
             runCatching { r?.release() }
         }
         if (now.size != known.size || now.any { known[it.key] == null }) runCatching { store.writeText(json.encodeToString(ListSerializer(Known.serializer()), now)) }
-        return now.map { it.song }.also { last = it }
+        return now.map { it.song.mended() }.also { last = it }
     }
 
     private fun read(r: MediaMetadataRetriever, f: File): Song? = runCatching {
         r.setDataSource(f.absolutePath)
-        fun tag(k: Int) = r.extractMetadata(k)?.trim()?.takeIf { it.isNotEmpty() }
+        fun tag(k: Int) = r.extractMetadata(k)?.let(Garbled::mend)?.takeIf { it.isNotEmpty() }
         val ms = tag(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
         Song(
             path = f.absolutePath,

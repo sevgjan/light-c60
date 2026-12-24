@@ -79,7 +79,12 @@ class DeckViewModel(private val store: TapeStore, private val audio: LightAudio,
     private val opening = Mutex()
 
     init {
-        viewModelScope.launch { shelf.value = store.load(); rejoin() }
+        viewModelScope.launch {
+            // Tapes made before 0.1.3 can hold garbled names.
+            val s = store.load()
+            shelf.value = s.copy(tapes = s.tapes.map { t -> t.copy(list = t.list.map(Song::mended)) })
+            rejoin()
+        }
         viewModelScope.launch(Dispatchers.Default) { whirr = whirrSound(mixer.rate); clack = clackSound(mixer.rate) }
         viewModelScope.launch {
             while (isActive) {

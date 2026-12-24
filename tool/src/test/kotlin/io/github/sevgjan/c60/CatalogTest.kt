@@ -56,6 +56,14 @@ class CatalogTest {
     }
 
     @Test
+    fun findAndSortIgnoreAccentsAndCurlyQuotes() {
+        val k = Catalog(listOf(s("/a/1.mp3", "There\u2019s a Light"), s("/a/2.mp3", "Zebra"), s("/a/3.mp3", "\u00C9toile")), emptySet())
+        assertEquals(listOf("There\u2019s a Light"), k.find("there's").map { it.title })
+        assertEquals(listOf("\u00C9toile"), k.find("etoile").map { it.title })
+        assertEquals(listOf("\u00C9toile", "There\u2019s a Light", "Zebra"), k.titles.map { it.title })
+    }
+
+    @Test
     fun trackNumbers() {
         assertEquals(3, Library.number("3/12"))
         assertNull(Library.number("0"))
